@@ -1,0 +1,1729 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+<meta name="description" content="Nigeria Insecurity Connector Map 2015–2026. Interactive dashboard tracking attacks, banditry, kidnappings and terrorism across all 36 Nigerian states.">
+<meta property="og:title" content="Nigeria Insecurity Connector Map 2015–2026">
+<meta property="og:description" content="Interactive security threat dashboard for Nigeria — choropleth map, threat treemap, yearly timeline and attack profiles.">
+<meta name="theme-color" content="#0a0c10">
+<title>Nigeria Insecurity Connector Map 2015–2026</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+
+<style>
+/* ══════════════════════════════════════════════════
+   DESIGN TOKENS
+══════════════════════════════════════════════════ */
+:root {
+  --bg:     #0a0c10;
+  --bg2:    #0f1318;
+  --bg3:    #161b22;
+  --border: #1e2530;
+  --red:    #e63946;
+  --orange: #f4a261;
+  --amber:  #e9c46a;
+  --blue:   #457b9d;
+  --purple: #9b5de5;
+  --green:  #06d6a0;
+  --text:   #e8ecf0;
+  --muted:  #8892a0;
+  --shadow: 0 8px 32px rgba(0,0,0,0.6);
+  --radius: 4px;
+}
+
+/* ══════════════════════════════════════════════════
+   RESET & BASE
+══════════════════════════════════════════════════ */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html { scroll-behavior: smooth; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Space Mono', monospace;
+  font-size: 12px;
+  min-height: 100vh;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+svg text { font-family: 'Space Mono', monospace; }
+button { font-family: 'Space Mono', monospace; cursor: pointer; }
+
+/* ══════════════════════════════════════════════════
+   HEADER
+══════════════════════════════════════════════════ */
+.header {
+  padding: 24px 32px 18px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  background: linear-gradient(180deg, #0d1117 0%, var(--bg) 100%);
+  position: sticky;
+  top: 0;
+  z-index: 50;
+}
+
+.header-left h1 {
+  font-family: 'Syne', sans-serif;
+  font-size: clamp(18px, 3vw, 28px);
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  color: #fff;
+  line-height: 1;
+}
+.header-left h1 span { color: var(--red); }
+.header-left p {
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: clamp(9px, 1.5vw, 11px);
+  letter-spacing: 0.5px;
+}
+
+.header-stats {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.stat-chip { text-align: right; }
+.stat-chip .val {
+  font-family: 'Syne', sans-serif;
+  font-size: clamp(16px, 2.5vw, 22px);
+  font-weight: 700;
+  color: var(--red);
+  line-height: 1;
+}
+.stat-chip .lbl {
+  color: var(--muted);
+  font-size: 9px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+.sep { width: 1px; height: 36px; background: var(--border); }
+
+/* ══════════════════════════════════════════════════
+   TABS
+══════════════════════════════════════════════════ */
+.tabs {
+  display: flex;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg2);
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  position: sticky;
+  top: 80px;
+  z-index: 40;
+}
+.tabs::-webkit-scrollbar { display: none; }
+
+.tab {
+  padding: 13px 18px;
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  border-bottom: 2px solid transparent;
+  transition: all 0.2s;
+  white-space: nowrap;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  background: none;
+  border-top: none;
+  border-left: none;
+  border-right: none;
+}
+.tab:hover { color: var(--text); }
+.tab.active { color: var(--red); border-bottom-color: var(--red); }
+
+/* ══════════════════════════════════════════════════
+   TAB PANELS
+══════════════════════════════════════════════════ */
+.panel { display: none; padding: 24px 20px; }
+.panel.active { display: block; animation: fadeIn 0.25s ease; }
+
+@keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+/* ══════════════════════════════════════════════════
+   SHARED COMPONENTS
+══════════════════════════════════════════════════ */
+.card {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+}
+
+.card-title {
+  font-family: 'Syne', sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text);
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.card-title::before {
+  content: '';
+  width: 3px;
+  height: 13px;
+  background: var(--red);
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+/* Pill filter buttons */
+.pill-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.pill {
+  padding: 5px 12px;
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 9px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  transition: all 0.15s;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.pill:hover { color: var(--text); border-color: #2e3848; }
+.pill.active { background: var(--red); border-color: var(--red); color: #fff; }
+
+/* Insight box */
+.insight {
+  background: linear-gradient(135deg, rgba(230,57,70,0.08) 0%, transparent 100%);
+  border: 1px solid rgba(230,57,70,0.25);
+  border-radius: var(--radius);
+  padding: 14px 18px;
+  margin-top: 16px;
+}
+.insight p { font-size: 10px; color: var(--muted); line-height: 1.8; }
+.insight strong { color: var(--red); }
+
+/* Risk badges */
+.badge {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 2px;
+  font-size: 8px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  font-weight: 700;
+  margin-left: 5px;
+}
+.badge-extreme { background: rgba(230,57,70,0.2); color: var(--red); border: 1px solid rgba(230,57,70,0.4); }
+.badge-high    { background: rgba(244,162,97,0.2); color: var(--orange); border: 1px solid rgba(244,162,97,0.4); }
+.badge-mod     { background: rgba(233,196,106,0.2); color: var(--amber); border: 1px solid rgba(233,196,106,0.4); }
+.badge-low     { background: rgba(6,214,160,0.2); color: var(--green); border: 1px solid rgba(6,214,160,0.4); }
+
+/* ══════════════════════════════════════════════════
+   TOOLTIP (desktop hover + mobile click)
+══════════════════════════════════════════════════ */
+#tooltip {
+  position: fixed;
+  background: rgba(10,12,16,0.97);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 16px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s;
+  z-index: 9999;
+  min-width: 200px;
+  max-width: 280px;
+  box-shadow: var(--shadow);
+}
+#tooltip.visible { opacity: 1; }
+#tooltip .tt-name {
+  font-family: 'Syne', sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  color: #fff;
+  margin-bottom: 8px;
+}
+#tooltip .tt-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 10px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+#tooltip .tt-row .val { color: var(--text); }
+#tooltip .tt-row .val.danger { color: var(--red); }
+
+/* Mobile bottom-sheet info panel */
+#state-sheet {
+  display: none;
+  position: fixed;
+  bottom: 0; left: 0; right: 0;
+  background: var(--bg2);
+  border-top: 2px solid var(--border);
+  border-radius: 12px 12px 0 0;
+  padding: 16px 20px 24px;
+  z-index: 9998;
+  box-shadow: 0 -8px 40px rgba(0,0,0,0.8);
+  transform: translateY(100%);
+  transition: transform 0.3s ease;
+}
+#state-sheet.open { transform: translateY(0); }
+#state-sheet .sheet-handle {
+  width: 40px; height: 4px;
+  background: var(--border);
+  border-radius: 2px;
+  margin: 0 auto 14px;
+}
+#sheet-close {
+  position: absolute;
+  top: 14px; right: 16px;
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 18px;
+  cursor: pointer;
+  padding: 4px;
+}
+
+/* ══════════════════════════════════════════════════
+   MAP TAB
+══════════════════════════════════════════════════ */
+.map-layout {
+  display: grid;
+  grid-template-columns: 1fr 240px;
+  gap: 16px;
+}
+
+#map-svg {
+  width: 100%;
+  background: #0d1520;
+  border-radius: 3px;
+  touch-action: none;
+}
+
+/* State polygons get pointer cursor + hover highlight */
+.state-poly {
+  cursor: pointer;
+  transition: opacity 0.2s, filter 0.2s;
+}
+.state-poly:hover { filter: brightness(1.4); }
+.state-poly.selected { stroke: #fff !important; stroke-width: 2 !important; filter: brightness(1.5); }
+
+.legend-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+  padding: 5px 6px;
+  border-radius: 3px;
+  transition: background 0.15s;
+  margin-bottom: 2px;
+  -webkit-tap-highlight-color: transparent;
+}
+.legend-row:hover { background: var(--bg3); }
+.legend-dot {
+  width: 10px; height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.legend-label { font-size: 10px; color: var(--text); line-height: 1.4; }
+.legend-sub { font-size: 9px; color: var(--muted); display: block; }
+
+.section-sep {
+  height: 1px;
+  background: var(--border);
+  margin: 12px 0;
+}
+.section-mini-title {
+  font-size: 8px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+/* Zoom controls */
+.zoom-controls {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+  justify-content: flex-end;
+}
+.zoom-btn {
+  width: 30px; height: 30px;
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s;
+  line-height: 1;
+}
+.zoom-btn:hover { background: var(--border); }
+
+/* ══════════════════════════════════════════════════
+   TREEMAP TAB
+══════════════════════════════════════════════════ */
+#treemap-svg {
+  width: 100%;
+  cursor: pointer;
+}
+.tm-cell { transition: opacity 0.2s; cursor: pointer; }
+.tm-cell:hover rect { filter: brightness(1.5); }
+
+/* ══════════════════════════════════════════════════
+   TIMELINE TAB
+══════════════════════════════════════════════════ */
+.timeline-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.chart-full { grid-column: 1 / -1; }
+
+/* Interactive chart dots */
+.data-dot {
+  cursor: pointer;
+  transition: r 0.15s;
+}
+.data-dot:hover { r: 6; }
+
+/* ══════════════════════════════════════════════════
+   ATTACK PROFILES TAB
+══════════════════════════════════════════════════ */
+.attack-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+.attack-card {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+  transition: border-color 0.2s, transform 0.2s;
+  -webkit-tap-highlight-color: transparent;
+}
+.attack-card:hover { border-color: #2e3848; transform: translateY(-2px); }
+.attack-card.expanded { border-color: var(--red); }
+.attack-card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 3px;
+}
+.attack-card.c-banditry::before { background: var(--red); }
+.attack-card.c-terror::before   { background: var(--purple); }
+.attack-card.c-herder::before   { background: var(--green); }
+.attack-card.c-kidnap::before   { background: var(--orange); }
+.attack-card.c-oil::before      { background: var(--amber); }
+.attack-card.c-cult::before     { background: var(--blue); }
+
+.attack-card h3 {
+  font-family: 'Syne', sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.attack-card .big {
+  font-family: 'Syne', sans-serif;
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1;
+  margin-bottom: 3px;
+}
+.attack-card .sub {
+  color: var(--muted);
+  font-size: 9px;
+  letter-spacing: 0.5px;
+}
+.bar-mini {
+  margin-top: 10px;
+  height: 3px;
+  background: var(--border);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.bar-mini-fill { height: 100%; border-radius: 2px; }
+
+.attack-detail {
+  display: none;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  font-size: 9px;
+  color: var(--muted);
+  line-height: 1.9;
+}
+.attack-card.expanded .attack-detail { display: block; }
+.attack-detail strong { color: var(--text); }
+
+/* ══════════════════════════════════════════════════
+   MOBILE RESPONSIVE BREAKPOINTS
+══════════════════════════════════════════════════ */
+@media (max-width: 900px) {
+  .header { padding: 16px 16px 12px; }
+  .sep { display: none; }
+  .header-stats { gap: 14px; }
+  .panel { padding: 16px 12px; }
+
+  .map-layout {
+    grid-template-columns: 1fr;
+  }
+  .map-sidebar { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+  .timeline-grid {
+    grid-template-columns: 1fr;
+  }
+  .chart-full { grid-column: 1; }
+
+  .attack-grid { grid-template-columns: 1fr 1fr; }
+}
+
+@media (max-width: 580px) {
+  .header-left h1 { font-size: 16px; }
+  .attack-grid { grid-template-columns: 1fr; }
+  .map-sidebar { grid-template-columns: 1fr; }
+  .stat-chip { display: none; }
+  .stat-chip:first-child { display: block; }
+}
+
+/* ══════════════════════════════════════════════════
+   SHARE BUTTON
+══════════════════════════════════════════════════ */
+.share-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  background: rgba(230,57,70,0.1);
+  border: 1px solid rgba(230,57,70,0.3);
+  border-radius: 20px;
+  color: var(--red);
+  font-size: 9px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: all 0.15s;
+  white-space: nowrap;
+}
+.share-btn:hover { background: rgba(230,57,70,0.2); }
+.share-btn svg { width: 12px; height: 12px; }
+
+.copy-toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%) translateY(20px);
+  background: var(--green);
+  color: #0a0c10;
+  padding: 8px 20px;
+  border-radius: 20px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  opacity: 0;
+  transition: all 0.3s;
+  z-index: 99999;
+  pointer-events: none;
+}
+.copy-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<!-- ════════════════════════════════════════════
+     HEADER
+════════════════════════════════════════════ -->
+<header class="header">
+  <div class="header-left">
+    <h1>NIGERIA <span>INSECURITY</span> CONNECTOR MAP</h1>
+    <p>ATTACKS · BANDITRY · KIDNAPPINGS · TERRORISM · COMMUNAL VIOLENCE &nbsp;|&nbsp; 2015–2026</p>
+  </div>
+  <div class="header-stats">
+    <div class="stat-chip">
+      <div class="val">110K+</div>
+      <div class="lbl">Est. Fatalities</div>
+    </div>
+    <div class="sep"></div>
+    <div class="stat-chip">
+      <div class="val">3.4M+</div>
+      <div class="lbl">IDPs 2025</div>
+    </div>
+    <div class="sep"></div>
+    <div class="stat-chip">
+      <div class="val">36</div>
+      <div class="lbl">States Affected</div>
+    </div>
+    <div class="sep"></div>
+    <button class="share-btn" onclick="shareURL()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+        <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>
+        <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
+      </svg>
+      SHARE
+    </button>
+  </div>
+</header>
+
+<!-- ════════════════════════════════════════════
+     NAVIGATION TABS
+════════════════════════════════════════════ -->
+<nav class="tabs" role="tablist">
+  <button class="tab active" onclick="showPanel('map',this)" role="tab">▸ CHOROPLETH MAP</button>
+  <button class="tab" onclick="showPanel('treemap',this)" role="tab">▸ THREAT TREEMAP</button>
+  <button class="tab" onclick="showPanel('timeline',this)" role="tab">▸ YEARLY TIMELINE</button>
+  <button class="tab" onclick="showPanel('attacks',this)" role="tab">▸ ATTACK PROFILES</button>
+</nav>
+
+<!-- GLOBAL TOOLTIP (desktop) -->
+<div id="tooltip" role="tooltip" aria-live="polite"></div>
+
+<!-- MOBILE BOTTOM SHEET -->
+<div id="state-sheet" role="dialog" aria-modal="true" aria-label="State details">
+  <div class="sheet-handle"></div>
+  <button id="sheet-close" onclick="closeSheet()" aria-label="Close">✕</button>
+  <div id="sheet-content"></div>
+</div>
+
+<!-- COPY TOAST -->
+<div class="copy-toast" id="copy-toast">✓ LINK COPIED</div>
+
+
+<!-- ════════════════════════════════════════════
+     PANEL 1 — CHOROPLETH MAP
+════════════════════════════════════════════ -->
+<section id="panel-map" class="panel active" role="tabpanel">
+
+  <!-- Threat filter pills -->
+  <div class="pill-row" id="map-filters">
+    <button class="pill active" data-filter="all"      onclick="filterMap('all',this)">ALL THREATS</button>
+    <button class="pill"         data-filter="banditry" onclick="filterMap('banditry',this)">BANDITRY</button>
+    <button class="pill"         data-filter="terror"   onclick="filterMap('terror',this)">INSURGENCY</button>
+    <button class="pill"         data-filter="herder"   onclick="filterMap('herder',this)">FARMER–HERDER</button>
+    <button class="pill"         data-filter="kidnap"   onclick="filterMap('kidnap',this)">KIDNAPPING</button>
+    <button class="pill"         data-filter="oil"      onclick="filterMap('oil',this)">OIL MILITANCY</button>
+    <button class="pill"         data-filter="cult"     onclick="filterMap('cult',this)">CULT / SEPARATIST</button>
+  </div>
+
+  <div class="map-layout">
+    <!-- Map SVG -->
+    <div class="card" style="padding:12px;">
+      <div class="card-title">CONFLICT INTENSITY BY STATE — COMPOSITE RISK INDEX (2015–2026)</div>
+      <svg id="map-svg" viewBox="0 0 700 580" aria-label="Nigeria conflict intensity choropleth map"></svg>
+      <div class="zoom-controls">
+        <button class="zoom-btn" onclick="zoomMap(1.3)" title="Zoom in">+</button>
+        <button class="zoom-btn" onclick="zoomMap(0.77)" title="Zoom out">−</button>
+        <button class="zoom-btn" onclick="resetZoom()" title="Reset" style="font-size:11px;">⊙</button>
+      </div>
+    </div>
+
+    <!-- Legend sidebar -->
+    <div class="map-sidebar">
+      <div class="card">
+        <div class="card-title">RISK SCALE</div>
+        <div id="risk-legend">
+          <div class="legend-row" onclick="filterByRisk(85)" title="Click to highlight">
+            <div class="legend-dot" style="background:#7f0000"></div>
+            <div class="legend-label">EXTREME (85–100)<span class="legend-sub">Active conflict zones</span></div>
+          </div>
+          <div class="legend-row" onclick="filterByRisk(65)">
+            <div class="legend-dot" style="background:#c0392b"></div>
+            <div class="legend-label">VERY HIGH (65–84)<span class="legend-sub">Frequent attacks</span></div>
+          </div>
+          <div class="legend-row" onclick="filterByRisk(45)">
+            <div class="legend-dot" style="background:#e67e22"></div>
+            <div class="legend-label">HIGH (45–64)<span class="legend-sub">Regular incidents</span></div>
+          </div>
+          <div class="legend-row" onclick="filterByRisk(25)">
+            <div class="legend-dot" style="background:#d4ac0d"></div>
+            <div class="legend-label">MODERATE (25–44)<span class="legend-sub">Occasional</span></div>
+          </div>
+          <div class="legend-row" onclick="filterByRisk(0)">
+            <div class="legend-dot" style="background:#27ae60"></div>
+            <div class="legend-label">LOWER RISK (&lt;25)<span class="legend-sub">Sporadic incidents</span></div>
+          </div>
+        </div>
+
+        <div class="section-sep"></div>
+        <div class="section-mini-title">ATTACK TYPES</div>
+        <div class="legend-row" onclick="filterMap('banditry',document.querySelector('[data-filter=banditry]'))">
+          <div class="legend-dot" style="background:var(--red)"></div>
+          <div class="legend-label">Banditry / Armed Raids</div>
+        </div>
+        <div class="legend-row" onclick="filterMap('kidnap',document.querySelector('[data-filter=kidnap]'))">
+          <div class="legend-dot" style="background:var(--orange)"></div>
+          <div class="legend-label">Kidnapping / Abduction</div>
+        </div>
+        <div class="legend-row" onclick="filterMap('terror',document.querySelector('[data-filter=terror]'))">
+          <div class="legend-dot" style="background:var(--purple)"></div>
+          <div class="legend-label">Insurgency / Terrorism</div>
+        </div>
+        <div class="legend-row" onclick="filterMap('herder',document.querySelector('[data-filter=herder]'))">
+          <div class="legend-dot" style="background:var(--green)"></div>
+          <div class="legend-label">Farmer–Herder Clashes</div>
+        </div>
+        <div class="legend-row" onclick="filterMap('oil',document.querySelector('[data-filter=oil]'))">
+          <div class="legend-dot" style="background:var(--amber)"></div>
+          <div class="legend-label">Oil Militancy</div>
+        </div>
+        <div class="legend-row" onclick="filterMap('cult',document.querySelector('[data-filter=cult]'))">
+          <div class="legend-dot" style="background:var(--blue)"></div>
+          <div class="legend-label">Cult / Separatist</div>
+        </div>
+
+        <div class="section-sep"></div>
+        <div class="section-mini-title">CORRIDOR LINES</div>
+        <div style="display:flex;flex-direction:column;gap:6px;font-size:9px;color:var(--muted)">
+          <div style="display:flex;align-items:center;gap:8px"><div style="width:24px;height:2px;background:var(--red)"></div>High frequency</div>
+          <div style="display:flex;align-items:center;gap:8px"><div style="width:24px;height:2px;background:var(--orange)"></div>Moderate</div>
+          <div style="display:flex;align-items:center;gap:8px"><div style="width:24px;height:1px;background:var(--amber);border-top:1px dashed var(--amber)"></div>Low / emerging</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">KEY INSIGHT</div>
+        <p style="font-size:10px;color:var(--muted);line-height:1.8">
+          Insecurity is <strong style="color:var(--red)">networked</strong>, not isolated. The <strong style="color:var(--text)">Northwest</strong> now rivals the Northeast in total fatalities. The <strong style="color:var(--text)">Middle Belt</strong> is the fastest-spreading frontier. In late 2025, <strong style="color:var(--red)">400+ schoolchildren</strong> were abducted across four northern states simultaneously — surpassing the 2014 Chibok girls kidnapping.
+        </p>
+        <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border);font-size:9px;color:var(--muted)">
+          Tap any state for full details. Use filters to isolate threat type.
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+<!-- ════════════════════════════════════════════
+     PANEL 2 — TREEMAP
+════════════════════════════════════════════ -->
+<section id="panel-treemap" class="panel" role="tabpanel">
+  <div class="card">
+    <div class="card-title">THREAT DISTRIBUTION — INCIDENT SHARE BY ZONE & STATE (2015–2026)</div>
+    <p style="font-size:10px;color:var(--muted);margin-bottom:14px">Tap/click any cell to see state details. Area = estimated total incidents. Color = dominant threat type.</p>
+    <svg id="treemap-svg" aria-label="Treemap of Nigeria insecurity by zone and state"></svg>
+  </div>
+  <div class="insight">
+    <p><strong>Zone breakdown:</strong> The Northwest bloc (Zamfara, Katsina, Kaduna, Sokoto, Kebbi) now contributes ~32% of all recorded incidents — up from ~15% in 2015. Borno alone accounts for ~12% of all incidents but 25%+ of fatalities due to the extreme lethality of ISWAP/Boko Haram attacks. The Middle Belt states are the fastest-growing cluster, driven by farmer–herder land conflicts displacing pastoralists southward.</p>
+  </div>
+</section>
+
+
+<!-- ════════════════════════════════════════════
+     PANEL 3 — TIMELINE
+════════════════════════════════════════════ -->
+<section id="panel-timeline" class="panel" role="tabpanel">
+
+  <!-- Year range selector -->
+  <div class="pill-row" id="year-pills" style="margin-bottom:20px">
+    <span style="font-size:9px;color:var(--muted);letter-spacing:1px;text-transform:uppercase;align-self:center">FILTER YEAR:</span>
+    <button class="pill active" data-year="all"  onclick="setYearFilter('all',this)">ALL YEARS</button>
+    <button class="pill" data-year="2015" onclick="setYearFilter('2015',this)">2015</button>
+    <button class="pill" data-year="2016" onclick="setYearFilter('2016',this)">2016</button>
+    <button class="pill" data-year="2017" onclick="setYearFilter('2017',this)">2017</button>
+    <button class="pill" data-year="2018" onclick="setYearFilter('2018',this)">2018</button>
+    <button class="pill" data-year="2019" onclick="setYearFilter('2019',this)">2019</button>
+    <button class="pill" data-year="2020" onclick="setYearFilter('2020',this)">2020</button>
+    <button class="pill" data-year="2021" onclick="setYearFilter('2021',this)">2021</button>
+    <button class="pill" data-year="2022" onclick="setYearFilter('2022',this)">2022</button>
+    <button class="pill" data-year="2023" onclick="setYearFilter('2023',this)">2023</button>
+    <button class="pill" data-year="2024" onclick="setYearFilter('2024',this)">2024</button>
+    <button class="pill" data-year="2025" onclick="setYearFilter('2025',this)">2025</button>
+  </div>
+
+  <div class="timeline-grid">
+    <div class="card chart-full">
+      <div class="card-title">ANNUAL ESTIMATED FATALITIES — ALL CONFLICT TYPES</div>
+      <svg id="line-svg" viewBox="0 0 820 220" aria-label="Line chart of annual fatalities"></svg>
+    </div>
+    <div class="card">
+      <div class="card-title">INCIDENTS BY TYPE (STACKED)</div>
+      <svg id="stack-svg" viewBox="0 0 380 220" aria-label="Stacked bar chart"></svg>
+    </div>
+    <div class="card">
+      <div class="card-title">TOP 10 STATES BY INCIDENTS</div>
+      <svg id="hbar-svg" viewBox="0 0 380 220" aria-label="Horizontal bar chart top states"></svg>
+    </div>
+    <div class="card chart-full">
+      <div class="card-title">ZONE-LEVEL THREAT INTENSITY HEATMAP (2015–2026)</div>
+      <svg id="heat-svg" viewBox="0 0 820 150" aria-label="Heatmap of zone threat intensity over time"></svg>
+    </div>
+  </div>
+</section>
+
+
+<!-- ════════════════════════════════════════════
+     PANEL 4 — ATTACK PROFILES
+════════════════════════════════════════════ -->
+<section id="panel-attacks" class="panel" role="tabpanel">
+  <p style="font-size:10px;color:var(--muted);margin-bottom:16px">Tap or click any card to expand full details.</p>
+  <div class="attack-grid">
+
+    <div class="attack-card c-banditry" onclick="toggleCard(this)">
+      <h3 style="color:var(--red)">⚔ BANDITRY / ARMED RAIDS</h3>
+      <div class="big" style="color:var(--red)">38%</div>
+      <div class="sub">OF ALL INCIDENTS 2015–2026</div>
+      <div class="bar-mini"><div class="bar-mini-fill" style="width:38%;background:var(--red)"></div></div>
+      <div class="attack-detail">
+        <strong>Primary states:</strong> Zamfara · Katsina · Kaduna · Sokoto · Niger · Kebbi<br>
+        <strong>Peak years:</strong> 2020–2025<br>
+        <strong>Est. fatalities:</strong> 40,000+<br>
+        <strong>Trend:</strong> <span style="color:var(--red)">↑ ESCALATING</span><br>
+        <strong>Notes:</strong> Armed banditry has evolved from cattle rustling into organized territorial control. Bandits in Zamfara and Katsina now occupy forest strongholds and levy "taxes" on villages. Cooperation with ISWAP-linked cells confirmed by 2025 U.S. airstrikes in Sokoto.
+      </div>
+    </div>
+
+    <div class="attack-card c-terror" onclick="toggleCard(this)">
+      <h3 style="color:var(--purple)">☢ INSURGENCY / TERRORISM</h3>
+      <div class="big" style="color:var(--purple)">28%</div>
+      <div class="sub">BOKO HARAM · ISWAP · JAS</div>
+      <div class="bar-mini"><div class="bar-mini-fill" style="width:28%;background:var(--purple)"></div></div>
+      <div class="attack-detail">
+        <strong>Primary states:</strong> Borno · Yobe · Adamawa · Gombe<br>
+        <strong>Peak years:</strong> 2015–2017, 2021, 2025<br>
+        <strong>Est. fatalities:</strong> 35,000+<br>
+        <strong>Trend:</strong> <span style="color:var(--orange)">↗ RESURGENT (2025)</span><br>
+        <strong>Notes:</strong> JAS (original Boko Haram faction) showed resurgence in Borno in 2025. ISWAP remains the dominant armed group in the Lake Chad Basin. September 2025: 60 killed in Darajamal village attack; 500 displaced.
+      </div>
+    </div>
+
+    <div class="attack-card c-herder" onclick="toggleCard(this)">
+      <h3 style="color:var(--green)">🌾 FARMER–HERDER CLASHES</h3>
+      <div class="big" style="color:var(--green)">18%</div>
+      <div class="sub">COMMUNAL / LAND CONFLICTS</div>
+      <div class="bar-mini"><div class="bar-mini-fill" style="width:18%;background:var(--green)"></div></div>
+      <div class="attack-detail">
+        <strong>Primary states:</strong> Plateau · Benue · Niger · Taraba · Nasarawa · Kaduna<br>
+        <strong>Peak years:</strong> 2018–2024<br>
+        <strong>Est. fatalities:</strong> 15,000+<br>
+        <strong>Trend:</strong> <span style="color:var(--orange)">↗ SPREADING SOUTH</span><br>
+        <strong>Notes:</strong> Desertification is pushing Fulani herders 200–400km further south, creating new flashpoints in Ekiti, Ondo and Oyo. The conflict has ethnic dimensions but is primarily resource-driven (water, grazing land).
+      </div>
+    </div>
+
+    <div class="attack-card c-kidnap" onclick="toggleCard(this)">
+      <h3 style="color:var(--orange)">🔗 KIDNAPPING / ABDUCTION</h3>
+      <div class="big" style="color:var(--orange)">9%</div>
+      <div class="sub">MASS & TARGETED ABDUCTIONS</div>
+      <div class="bar-mini"><div class="bar-mini-fill" style="width:9%;background:var(--orange)"></div></div>
+      <div class="attack-detail">
+        <strong>Primary states:</strong> Kaduna · Zamfara · Niger · Kebbi · Kogi · Rivers<br>
+        <strong>Peak years:</strong> 2021, Nov–Dec 2025<br>
+        <strong>Est. victims (2015–2026):</strong> 25,000+<br>
+        <strong>Trend:</strong> <span style="color:var(--red)">↑ RECORD HIGH 2025</span><br>
+        <strong>Notes:</strong> November 2025: 402 schoolchildren abducted across Kebbi, Niger, Katsina and Zamfara in a single week — the largest mass kidnapping in Nigerian history, surpassing the 2014 Chibok abduction of 276 girls.
+      </div>
+    </div>
+
+    <div class="attack-card c-oil" onclick="toggleCard(this)">
+      <h3 style="color:var(--amber)">🛢 OIL MILITANCY</h3>
+      <div class="big" style="color:var(--amber)">5%</div>
+      <div class="sub">BUNKERING · PIPELINE ATTACKS</div>
+      <div class="bar-mini"><div class="bar-mini-fill" style="width:5%;background:var(--amber)"></div></div>
+      <div class="attack-detail">
+        <strong>Primary states:</strong> Rivers · Delta · Bayelsa · Ondo · Edo · Akwa Ibom<br>
+        <strong>Peak years:</strong> 2015–2017<br>
+        <strong>Est. fatalities:</strong> 5,000+<br>
+        <strong>Trend:</strong> <span style="color:var(--amber)">→ PERIODIC / STABLE</span><br>
+        <strong>Notes:</strong> Militancy peaked during the MEND era but remains active through crude oil theft (bunkering). Port Harcourt and the Ogoni axis see periodic pipeline sabotage tied to resource-control grievances.
+      </div>
+    </div>
+
+    <div class="attack-card c-cult" onclick="toggleCard(this)">
+      <h3 style="color:var(--blue)">⚑ CULT / SEPARATIST VIOLENCE</h3>
+      <div class="big" style="color:var(--blue)">2%</div>
+      <div class="sub">IPOB · CULT MILITIAS</div>
+      <div class="bar-mini"><div class="bar-mini-fill" style="width:2%;background:var(--blue)"></div></div>
+      <div class="attack-detail">
+        <strong>Primary states:</strong> Anambra · Imo · Enugu · Ebonyi · Cross River<br>
+        <strong>Peak years:</strong> 2021–2023<br>
+        <strong>Est. fatalities:</strong> 3,000+<br>
+        <strong>Trend:</strong> <span style="color:var(--amber)">→ REDUCED</span><br>
+        <strong>Notes:</strong> IPOB's "sit-at-home" orders disrupted Southeast commerce significantly in 2021–2022. ACLED recorded 150+ cult militia events in 2022 alone. Factional divisions within IPOB have somewhat reduced cohesion since 2023.
+      </div>
+    </div>
+
+  </div>
+
+  <div class="insight" style="margin-top:20px">
+    <p>
+      <strong>THE NETWORK EFFECT:</strong> These threat categories are increasingly <strong>interconnected</strong>. Boko Haram and bandits share arms pipelines and recruitment networks. Farmer–herder displacement fuels bandit recruitment in the Northwest. Oil militancy revenue funds external networks. <strong>When one state is attacked, the cascading impact crosses 2–4 bordering states</strong> within weeks via displaced populations, arms flows, and alliance networks. The December 2025 U.S. airstrikes in Sokoto targeted ISWAP-linked cells operating in what was previously classified as "banditry-only" territory — confirming the ideological merger of criminal and jihadist networks. <strong>The threat is connected. The response must be too.</strong>
+    </p>
+  </div>
+</section>
+
+
+<!-- ════════════════════════════════════════════
+     FOOTER
+════════════════════════════════════════════ -->
+<footer style="padding:20px 20px;border-top:1px solid var(--border);margin-top:20px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;">
+  <div style="font-size:9px;color:var(--muted);line-height:1.8">
+    <strong style="color:var(--text)">DATA SOURCES:</strong> ACLED · Human Rights Watch World Report 2026 · Global Centre for the Responsibility to Protect · EUAA Nigeria Security Assessment 2024 · ACAPS Nigeria · Nigeria Watch Fourteenth Report 2024 · RUSI Whitehall Report 2025
+  </div>
+  <div style="font-size:9px;color:var(--muted)">
+    Nigeria Insecurity Connector Map · 2015–2026 · <span style="color:var(--red)">Data updated to May 2026</span>
+  </div>
+</footer>
+
+
+<!-- ════════════════════════════════════════════
+     JAVASCRIPT
+════════════════════════════════════════════ -->
+<script>
+// ──────────────────────────────────────────────
+// DATA STORE
+// ──────────────────────────────────────────────
+
+// stateData: name → [riskScore, threats[], zone, estFatalities, estIncidents]
+const SD = {
+  "Borno":       [97, ["terror","kidnap","banditry"],         "NORTH EAST",    28000, 2800],
+  "Zamfara":     [93, ["banditry","kidnap","terror"],         "NORTH WEST",    9800,  1600],
+  "Katsina":     [88, ["banditry","kidnap"],                  "NORTH WEST",    7200,  1450],
+  "Kaduna":      [87, ["banditry","herder","kidnap","terror"],"NORTH WEST",    8500,  1700],
+  "Sokoto":      [85, ["banditry","kidnap","terror"],         "NORTH WEST",    5500,  980],
+  "Yobe":        [80, ["terror","kidnap"],                    "NORTH EAST",    7000,  900],
+  "Adamawa":     [78, ["terror","herder"],                    "NORTH EAST",    5200,  820],
+  "Niger":       [74, ["banditry","herder","kidnap"],         "NORTH CENTRAL", 4500,  870],
+  "Plateau":     [72, ["herder","banditry","cult"],           "NORTH CENTRAL", 5800,  950],
+  "Kebbi":       [70, ["banditry","kidnap"],                  "NORTH WEST",    3200,  620],
+  "Benue":       [68, ["herder","banditry"],                  "NORTH CENTRAL", 4800,  780],
+  "Taraba":      [65, ["herder","banditry","terror"],         "NORTH EAST",    3100,  520],
+  "Kano":        [58, ["banditry","terror"],                  "NORTH WEST",    2200,  460],
+  "Gombe":       [55, ["terror","herder"],                    "NORTH EAST",    2800,  410],
+  "Nasarawa":    [53, ["herder","banditry","kidnap"],         "NORTH CENTRAL", 2400,  390],
+  "Bauchi":      [52, ["terror","banditry","herder"],         "NORTH EAST",    2600,  400],
+  "Kogi":        [50, ["banditry","kidnap","cult"],           "NORTH CENTRAL", 2000,  380],
+  "Rivers":      [48, ["oil","cult","kidnap"],                "SOUTH SOUTH",   3200,  520],
+  "Jigawa":      [45, ["banditry","kidnap"],                  "NORTH WEST",    1400,  280],
+  "Delta":       [44, ["oil","cult","kidnap"],                "SOUTH SOUTH",   2100,  360],
+  "Ondo":        [42, ["banditry","oil","kidnap"],            "SOUTH WEST",    1200,  240],
+  "Edo":         [40, ["cult","oil","kidnap"],                "SOUTH SOUTH",   1100,  200],
+  "Bayelsa":     [38, ["oil","cult"],                         "SOUTH SOUTH",   900,   180],
+  "Kwara":       [36, ["banditry","herder"],                  "NORTH CENTRAL", 1600,  310],
+  "Ekiti":       [30, ["banditry","cult"],                    "SOUTH WEST",    600,   120],
+  "Cross River": [28, ["cult","kidnap","herder"],             "SOUTH EAST",    800,   160],
+  "Ebonyi":      [27, ["cult","kidnap"],                      "SOUTH EAST",    600,   130],
+  "Imo":         [26, ["cult","kidnap"],                      "SOUTH EAST",    900,   180],
+  "Enugu":       [25, ["cult","kidnap"],                      "SOUTH EAST",    700,   150],
+  "Abia":        [24, ["cult"],                               "SOUTH EAST",    500,   110],
+  "Anambra":     [23, ["cult","kidnap"],                      "SOUTH EAST",    700,   160],
+  "Akwa Ibom":   [22, ["oil","cult"],                         "SOUTH SOUTH",   600,   130],
+  "Ogun":        [18, ["cult","banditry"],                    "SOUTH WEST",    400,   90],
+  "Oyo":         [16, ["cult","herder"],                      "SOUTH WEST",    700,   140],
+  "Osun":        [14, ["cult"],                               "SOUTH WEST",    300,   70],
+  "Lagos":       [12, ["cult","kidnap"],                      "SOUTH WEST",    400,   95],
+  "FCT":         [30, ["banditry","kidnap"],                  "NORTH CENTRAL", 800,   160],
+};
+
+// Yearly timeline data
+const YD = [
+  { year:2015, fat:7800,  inc:820,  banditry:120, terror:480, herder:150, kidnap:40, oil:30 },
+  { year:2016, fat:8200,  inc:890,  banditry:160, terror:450, herder:180, kidnap:55, oil:45 },
+  { year:2017, fat:7600,  inc:850,  banditry:190, terror:380, herder:200, kidnap:50, oil:30 },
+  { year:2018, fat:9100,  inc:1050, banditry:280, terror:320, herder:340, kidnap:70, oil:40 },
+  { year:2019, fat:10200, inc:1280, banditry:420, terror:340, herder:380, kidnap:90, oil:50 },
+  { year:2020, fat:11800, inc:1480, banditry:620, terror:360, herder:340, kidnap:110, oil:50 },
+  { year:2021, fat:13200, inc:1680, banditry:680, terror:400, herder:360, kidnap:170, oil:70 },
+  { year:2022, fat:12400, inc:1560, banditry:640, terror:350, herder:350, kidnap:140, oil:80 },
+  { year:2023, fat:11600, inc:1440, banditry:580, terror:310, herder:320, kidnap:160, oil:70 },
+  { year:2024, fat:12800, inc:1600, banditry:640, terror:370, herder:330, kidnap:180, oil:80 },
+  { year:2025, fat:13900, inc:1780, banditry:680, terror:420, herder:340, kidnap:260, oil:80 },
+  { year:2026, fat:4200,  inc:520,  banditry:200, terror:150, herder:90,  kidnap:60,  oil:20 },
+];
+
+const ZONE_HEAT = {
+  "NORTH EAST":    [90,88,82,79,83,87,89,85,82,84,88,82],
+  "NORTH WEST":    [42,48,55,68,78,87,90,91,89,93,95,90],
+  "NORTH CENTRAL": [35,38,42,52,60,65,68,70,68,72,74,70],
+  "SOUTH SOUTH":   [62,58,55,48,45,44,46,44,42,45,48,44],
+  "SOUTH EAST":    [18,20,20,22,24,26,35,34,30,28,29,26],
+  "SOUTH WEST":    [15,16,16,18,20,20,22,20,18,18,20,18],
+};
+
+// Approximate state polygon coordinates (700×580 canvas)
+const SP = {
+  "Borno":      "600,40 680,40 700,80 700,180 650,200 590,190 560,150 570,90",
+  "Yobe":       "500,60 600,40 570,90 560,150 490,160 470,120 480,70",
+  "Adamawa":    "560,150 650,200 660,280 600,310 540,290 510,250 530,200 540,170",
+  "Gombe":      "470,120 490,160 560,150 540,170 510,200 460,190 445,150",
+  "Bauchi":     "380,110 470,120 445,150 460,190 410,210 365,190 355,150",
+  "Jigawa":     "380,60 480,70 470,120 380,110 340,90",
+  "Kano":       "290,65 380,60 340,90 380,110 330,130 285,110",
+  "Katsina":    "210,50 290,65 285,110 230,130 190,110 185,70",
+  "Sokoto":     "100,30 210,50 185,70 190,110 145,115 95,95 85,55",
+  "Kebbi":      "85,55 95,95 145,115 140,160 95,175 65,140 70,90",
+  "Zamfara":    "190,110 230,130 285,110 330,130 310,170 250,180 200,165 190,130",
+  "Kaduna":     "285,110 330,130 310,170 330,210 290,240 245,230 220,185 230,130",
+  "Niger":      "140,160 200,165 220,185 200,240 160,270 120,260 100,220 105,175",
+  "Kogi":       "200,240 245,230 290,240 310,280 280,310 240,320 210,295 195,265",
+  "FCT":        "290,240 310,280 290,300 265,295 260,270",
+  "Nassarawa":  "310,170 365,190 390,220 360,250 310,260 290,240 330,210",
+  "Plateau":    "365,190 410,210 440,240 420,270 380,270 360,250 390,220",
+  "Taraba":     "460,190 510,200 530,200 510,250 540,290 490,310 440,300 440,240 460,210",
+  "Kwara":      "140,270 200,265 195,265 210,295 195,330 155,340 120,310 115,275",
+  "Oyo":        "100,330 155,340 160,380 130,410 85,400 80,365",
+  "Osun":       "155,340 195,330 210,360 195,395 160,400 130,410 160,380",
+  "Ogun":       "130,410 175,415 190,450 150,465 100,445 90,420",
+  "Lagos":      "90,420 150,465 145,490 85,480",
+  "Ekiti":      "195,330 240,320 250,360 225,385 195,380 195,395 210,360",
+  "Ondo":       "195,395 225,385 265,390 270,430 235,450 190,440 175,415",
+  "Edo":        "270,430 300,415 325,440 315,465 275,475 250,455",
+  "Delta":      "270,430 250,455 265,485 295,490 310,465",
+  "Bayelsa":    "295,490 310,465 340,475 345,510 310,515",
+  "Rivers":     "310,465 350,450 385,460 390,495 360,510 345,510 340,475",
+  "Akwa Ibom":  "390,495 385,460 420,455 435,485 415,510",
+  "Cross River":"380,400 420,390 450,420 440,460 420,455 385,460 380,430",
+  "Imo":        "340,420 370,410 380,430 360,455 335,450 325,440",
+  "Abia":       "340,420 370,410 380,400 385,420 370,445 350,450 335,450",
+  "Enugu":      "310,390 350,385 370,410 340,420 310,410",
+  "Anambra":    "285,390 310,390 310,410 290,420 270,415 275,395",
+  "Ebonyi":     "350,385 380,380 420,390 380,400 370,410",
+  "Benue":      "310,280 360,250 380,270 440,240 440,300 410,320 370,330 320,320",
+};
+
+const CORRIDORS = [
+  ["Sokoto","Zamfara","high"], ["Zamfara","Katsina","high"], ["Zamfara","Kaduna","high"],
+  ["Katsina","Kaduna","high"], ["Kaduna","Niger","high"], ["Kebbi","Sokoto","mod"],
+  ["Kebbi","Niger","mod"], ["Borno","Yobe","high"], ["Borno","Adamawa","high"],
+  ["Yobe","Gombe","mod"], ["Adamawa","Taraba","mod"], ["Niger","Kogi","mod"],
+  ["Plateau","Benue","mod"], ["Benue","Kogi","low"], ["Kogi","FCT","low"],
+  ["Nasarawa","FCT","low"], ["Kaduna","Plateau","low"], ["Gombe","Bauchi","low"],
+  ["Taraba","Benue","low"],
+];
+
+const TC = { banditry:"#e63946", terror:"#9b5de5", herder:"#06d6a0", kidnap:"#f4a261", oil:"#e9c46a", cult:"#457b9d" };
+
+// ──────────────────────────────────────────────
+// UTILITIES
+// ──────────────────────────────────────────────
+
+function riskColor(s) {
+  if (s >= 85) return "#7f0000";
+  if (s >= 65) return "#c0392b";
+  if (s >= 45) return "#e67e22";
+  if (s >= 25) return "#d4ac0d";
+  return "#27ae60";
+}
+
+function riskLabel(s) {
+  if (s >= 85) return ["EXTREME","extreme"];
+  if (s >= 65) return ["VERY HIGH","high"];
+  if (s >= 45) return ["HIGH","high"];
+  if (s >= 25) return ["MODERATE","mod"];
+  return ["LOWER RISK","low"];
+}
+
+function polyCenter(ptsStr) {
+  const pts = ptsStr.trim().split(/\s+/).map(p => p.split(",").map(Number));
+  const sx = pts.reduce((a,p) => a+p[0], 0);
+  const sy = pts.reduce((a,p) => a+p[1], 0);
+  return [sx/pts.length, sy/pts.length];
+}
+
+function svgEl(tag, attrs) {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k,v] of Object.entries(attrs)) el.setAttribute(k,v);
+  return el;
+}
+
+function isMobile() { return window.innerWidth < 768; }
+
+// ──────────────────────────────────────────────
+// TOOLTIP MANAGEMENT
+// ──────────────────────────────────────────────
+
+const tt = document.getElementById("tooltip");
+let ttVisible = false;
+
+function buildStateHTML(name) {
+  const [s, th, zone, fat, inc] = SD[name];
+  const [rl, rc] = riskLabel(s);
+  return `
+    <div class="tt-name">${name.toUpperCase()} <span class="badge badge-${rc}">${rl}</span></div>
+    <div class="tt-row"><span>Zone</span><span class="val">${zone}</span></div>
+    <div class="tt-row"><span>Risk Index</span><span class="val">${s}/100</span></div>
+    <div class="tt-row"><span>Est. Fatalities</span><span class="val danger">${fat.toLocaleString()}+</span></div>
+    <div class="tt-row"><span>Est. Incidents</span><span class="val">${inc.toLocaleString()}+</span></div>
+    <div class="tt-row"><span>Threats</span><span class="val">${th.join(" · ")}</span></div>
+  `;
+}
+
+function showTT(e, html) {
+  if (isMobile()) return;
+  tt.innerHTML = html;
+  tt.classList.add("visible");
+  moveTT(e);
+}
+function moveTT(e) {
+  const x = Math.min(e.clientX + 16, window.innerWidth - 300);
+  const y = Math.min(e.clientY - 10, window.innerHeight - 200);
+  tt.style.left = x + "px";
+  tt.style.top  = y + "px";
+}
+function hideTT() { tt.classList.remove("visible"); }
+
+// Mobile bottom sheet
+function openSheet(html) {
+  document.getElementById("sheet-content").innerHTML = html;
+  const sh = document.getElementById("state-sheet");
+  sh.style.display = "block";
+  requestAnimationFrame(() => sh.classList.add("open"));
+}
+function closeSheet() {
+  const sh = document.getElementById("state-sheet");
+  sh.classList.remove("open");
+  setTimeout(() => { sh.style.display = "none"; }, 300);
+}
+
+// ──────────────────────────────────────────────
+// MAP DRAWING
+// ──────────────────────────────────────────────
+
+let mapZoom = 1;
+let mapSVGGroup = null;
+
+function drawMap(filter = "all", riskMin = null) {
+  const svg = document.getElementById("map-svg");
+  svg.innerHTML = "";
+
+  // Wrapper group for zoom/pan
+  const g = svgEl("g", {id:"map-g"});
+  svg.appendChild(g);
+  mapSVGGroup = g;
+
+  // Draw corridors first (behind states)
+  const corrG = svgEl("g", {id:"corridors"});
+  g.appendChild(corrG);
+
+  if (filter === "all" || filter === "banditry" || filter === "terror" || filter === "kidnap") {
+    CORRIDORS.forEach(([from, to, type]) => {
+      if (!SP[from] || !SP[to]) return;
+      const [x1,y1] = polyCenter(SP[from]);
+      const [x2,y2] = polyCenter(SP[to]);
+      const colors = { high:"#e63946", mod:"#f4a261", low:"#e9c46a" };
+      const widths = { high:2, mod:1.5, low:1 };
+      const line = svgEl("line", {
+        x1, y1, x2, y2,
+        stroke: colors[type],
+        "stroke-width": widths[type],
+        opacity: "0.55",
+        "stroke-dasharray": type === "low" ? "5,4" : "none",
+        "pointer-events": "none"
+      });
+      corrG.appendChild(line);
+    });
+  }
+
+  // Draw states
+  Object.entries(SP).forEach(([name, pts]) => {
+    const info = SD[name];
+    if (!info) return;
+    const [score, threats] = info;
+
+    const matchesFilter = filter === "all" || threats.includes(filter);
+    const matchesRisk   = riskMin === null || score >= riskMin;
+    const visible       = matchesFilter && (riskMin === null || matchesRisk);
+
+    const poly = svgEl("polygon", {
+      points: pts,
+      fill: visible ? riskColor(score) : "#1a2030",
+      stroke: "#0a0c10",
+      "stroke-width": "1.5",
+      opacity: visible ? "1" : "0.25",
+      class: "state-poly",
+      "data-name": name,
+      "role": "button",
+      "tabindex": "0",
+      "aria-label": `${name}, risk score ${score}`
+    });
+
+    // Desktop hover
+    poly.addEventListener("mouseenter", e => { if (!isMobile()) showTT(e, buildStateHTML(name)); });
+    poly.addEventListener("mousemove",  e => { if (!isMobile()) moveTT(e); });
+    poly.addEventListener("mouseleave", () => hideTT());
+
+    // Click (desktop drill-down + mobile sheet)
+    poly.addEventListener("click", (e) => {
+      document.querySelectorAll(".state-poly.selected").forEach(p => p.classList.remove("selected"));
+      poly.classList.add("selected");
+      if (isMobile()) openSheet(buildStateHTML(name));
+    });
+
+    // Keyboard
+    poly.addEventListener("keypress", e => {
+      if (e.key === "Enter" || e.key === " ") {
+        openSheet(buildStateHTML(name));
+      }
+    });
+
+    g.appendChild(poly);
+
+    // State label
+    const [cx, cy] = polyCenter(pts);
+    const label = svgEl("text", {
+      x: cx, y: cy,
+      "text-anchor": "middle",
+      "dominant-baseline": "middle",
+      fill: visible ? "rgba(255,255,255,0.65)" : "rgba(255,255,255,0.1)",
+      "font-size": name.length > 8 ? "7" : "8",
+      "pointer-events": "none"
+    });
+    label.textContent = name.toUpperCase().substring(0, 9);
+    g.appendChild(label);
+  });
+
+  // Apply current zoom
+  applyZoom();
+}
+
+function zoomMap(factor) {
+  mapZoom = Math.min(4, Math.max(0.6, mapZoom * factor));
+  applyZoom();
+}
+function resetZoom() { mapZoom = 1; applyZoom(); }
+function applyZoom() {
+  if (!mapSVGGroup) return;
+  const cx = 350, cy = 290; // center of 700×580
+  const tx = cx - mapZoom * cx;
+  const ty = cy - mapZoom * cy;
+  mapSVGGroup.setAttribute("transform", `translate(${tx},${ty}) scale(${mapZoom})`);
+}
+
+// Pinch-to-zoom on mobile
+let pinchDist = null;
+const mapSVGEl = document.getElementById("map-svg");
+mapSVGEl.addEventListener("touchstart", e => {
+  if (e.touches.length === 2) {
+    pinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+  }
+}, { passive: true });
+mapSVGEl.addEventListener("touchmove", e => {
+  if (e.touches.length === 2 && pinchDist !== null) {
+    const newDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+    mapZoom = Math.min(4, Math.max(0.6, mapZoom * (newDist / pinchDist)));
+    pinchDist = newDist;
+    applyZoom();
+  }
+}, { passive: true });
+
+let currentFilter = "all";
+let currentRiskMin = null;
+
+function filterMap(type, el) {
+  currentFilter = type;
+  currentRiskMin = null;
+  document.querySelectorAll("#map-filters .pill").forEach(p => p.classList.remove("active"));
+  if (el) el.classList.add("active");
+  drawMap(type, null);
+}
+
+function filterByRisk(min) {
+  currentRiskMin = min;
+  currentFilter = "all";
+  document.querySelectorAll("#map-filters .pill").forEach(p => p.classList.remove("active"));
+  document.querySelector("[data-filter='all']").classList.add("active");
+  drawMap("all", min);
+}
+
+// ──────────────────────────────────────────────
+// TREEMAP
+// ──────────────────────────────────────────────
+
+function drawTreemap() {
+  const container = document.getElementById("treemap-svg");
+  const W = container.parentElement.clientWidth - 32 || 820;
+  const H = Math.max(380, W * 0.55);
+  container.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  container.innerHTML = "";
+
+  const zones = [
+    { name:"NORTH WEST",    color:"#c0392b", share:0.32, states:[
+      {name:"Zamfara",val:160,threat:"banditry"},{name:"Katsina",val:145,threat:"banditry"},
+      {name:"Kaduna",val:170,threat:"banditry"},{name:"Sokoto",val:98,threat:"banditry"},
+      {name:"Kebbi",val:62,threat:"kidnap"},{name:"Kano",val:46,threat:"terror"},{name:"Jigawa",val:28,threat:"banditry"}
+    ]},
+    { name:"NORTH EAST",    color:"#9b5de5", share:0.28, states:[
+      {name:"Borno",val:280,threat:"terror"},{name:"Yobe",val:90,threat:"terror"},
+      {name:"Adamawa",val:82,threat:"terror"},{name:"Gombe",val:41,threat:"herder"},
+      {name:"Bauchi",val:40,threat:"terror"},{name:"Taraba",val:52,threat:"herder"}
+    ]},
+    { name:"NORTH CENTRAL", color:"#e67e22", share:0.22, states:[
+      {name:"Niger",val:87,threat:"banditry"},{name:"Plateau",val:95,threat:"herder"},
+      {name:"Benue",val:78,threat:"herder"},{name:"Nasarawa",val:39,threat:"herder"},
+      {name:"Kogi",val:38,threat:"kidnap"},{name:"Kwara",val:31,threat:"banditry"},{name:"FCT",val:16,threat:"kidnap"}
+    ]},
+    { name:"SOUTH SOUTH",   color:"#e9c46a", share:0.10, states:[
+      {name:"Rivers",val:52,threat:"oil"},{name:"Delta",val:36,threat:"oil"},
+      {name:"Edo",val:20,threat:"cult"},{name:"Bayelsa",val:18,threat:"oil"},{name:"Akwa Ibom",val:13,threat:"oil"}
+    ]},
+    { name:"SOUTH EAST",    color:"#457b9d", share:0.05, states:[
+      {name:"Imo",val:18,threat:"cult"},{name:"Anambra",val:16,threat:"cult"},
+      {name:"Enugu",val:15,threat:"cult"},{name:"Ebonyi",val:13,threat:"cult"},
+      {name:"Abia",val:11,threat:"cult"},{name:"Cross River",val:16,threat:"kidnap"}
+    ]},
+    { name:"SOUTH WEST",    color:"#06d6a0", share:0.03, states:[
+      {name:"Oyo",val:14,threat:"herder"},{name:"Ondo",val:24,threat:"banditry"},
+      {name:"Osun",val:7,threat:"cult"},{name:"Ogun",val:9,threat:"cult"},
+      {name:"Ekiti",val:12,threat:"banditry"},{name:"Lagos",val:9,threat:"cult"}
+    ]},
+  ];
+
+  let xOff = 0;
+  const HEADER_H = 20;
+
+  zones.forEach(zone => {
+    const zw = Math.floor(zone.share * W);
+    const zx = xOff;
+    const availH = H - HEADER_H;
+
+    // Zone BG
+    const zbg = svgEl("rect", { x:zx, y:0, width:zw, height:H, fill:zone.color, opacity:"0.07" });
+    container.appendChild(zbg);
+
+    // Zone header
+    const zhead = svgEl("text", {
+      x: zx + zw/2, y: 13, "text-anchor":"middle",
+      fill: zone.color, "font-size":"8", "font-weight":"700",
+      "letter-spacing":"1", "font-family":"Syne, sans-serif"
+    });
+    zhead.textContent = zone.name;
+    container.appendChild(zhead);
+
+    const totalVal = zone.states.reduce((s,st) => s+st.val, 0);
+    let yOff = HEADER_H;
+
+    zone.states.forEach(st => {
+      const sh = Math.max(4, Math.floor((st.val / totalVal) * availH));
+      const col = TC[st.threat] || "#888";
+
+      // Cell group (for hover interactivity)
+      const cellG = svgEl("g", { class:"tm-cell", "data-state":st.name });
+
+      // Background rect
+      const bg = svgEl("rect", { x:zx+1, y:yOff, width:zw-2, height:sh-2, fill:col, opacity:"0.15", rx:"1" });
+      cellG.appendChild(bg);
+
+      // Left accent bar
+      const bar = svgEl("rect", { x:zx+1, y:yOff, width:3, height:sh-2, fill:col });
+      cellG.appendChild(bar);
+
+      // Label
+      if (sh > 14) {
+        const lbl = svgEl("text", {
+          x: zx+8, y: yOff + sh/2,
+          "dominant-baseline":"middle", fill:"#e8ecf0", opacity:"0.85",
+          "font-size": sh>26 ? "9" : "7.5", "pointer-events":"none"
+        });
+        lbl.textContent = st.name.substring(0, Math.floor((zw-12)/6));
+        cellG.appendChild(lbl);
+      }
+      if (sh > 26) {
+        const vl = svgEl("text", {
+          x: zx+8, y: yOff + sh/2 + 11,
+          "dominant-baseline":"middle", fill:col, "font-size":"7", "pointer-events":"none"
+        });
+        vl.textContent = st.val + " inc.";
+        cellG.appendChild(vl);
+      }
+
+      // Events
+      cellG.addEventListener("mouseenter", e => {
+        bg.setAttribute("opacity","0.35");
+        if (SD[st.name]) showTT(e, buildStateHTML(st.name));
+      });
+      cellG.addEventListener("mousemove", moveTT);
+      cellG.addEventListener("mouseleave", () => { bg.setAttribute("opacity","0.15"); hideTT(); });
+      cellG.addEventListener("click", () => {
+        if (SD[st.name]) {
+          if (isMobile()) openSheet(buildStateHTML(st.name));
+        }
+      });
+
+      container.appendChild(cellG);
+      yOff += sh;
+    });
+
+    // Zone border
+    const zb = svgEl("rect", { x:zx, y:0, width:zw, height:H, fill:"none", stroke:"#0a0c10", "stroke-width":"2" });
+    container.appendChild(zb);
+
+    xOff += zw;
+  });
+}
+
+// ──────────────────────────────────────────────
+// LINE CHART
+// ──────────────────────────────────────────────
+
+let highlightedYear = null;
+
+function drawLineChart(activeYear = null) {
+  const svg = document.getElementById("line-svg");
+  svg.innerHTML = "";
+  const W=820, H=220;
+  const pad = { top:24, right:24, bottom:34, left:58 };
+  const IW = W - pad.left - pad.right;
+  const IH = H - pad.top - pad.bottom;
+
+  const allYears = YD.map(d => d.year);
+  const allFats  = YD.map(d => d.fat);
+  const maxF = Math.max(...allFats) * 1.08;
+
+  const xS = yr => pad.left + ((yr - allYears[0]) / (allYears[allYears.length-1] - allYears[0])) * IW;
+  const yS = v  => pad.top  + (1 - v / maxF) * IH;
+
+  // Grid
+  [0, 3000, 6000, 9000, 12000, 15000].forEach(v => {
+    const y = yS(v);
+    const gl = svgEl("line", { x1:pad.left, y1:y, x2:W-pad.right, y2:y, stroke:"#1e2530", "stroke-width":"1" });
+    svg.appendChild(gl);
+    const gt = svgEl("text", { x:pad.left-6, y:y+4, "text-anchor":"end", fill:"#8892a0", "font-size":"9" });
+    gt.textContent = (v/1000) + "K";
+    svg.appendChild(gt);
+  });
+
+  // Area fill
+  const areaD = `M${xS(YD[0].year)},${yS(0)} ` +
+    YD.map(d => `L${xS(d.year)},${yS(d.fat)}`).join(" ") +
+    ` L${xS(YD[YD.length-1].year)},${yS(0)} Z`;
+  svg.appendChild(svgEl("path", { d:areaD, fill:"rgba(230,57,70,0.1)" }));
+
+  // Line
+  const lineD = YD.map((d,i) => `${i===0?"M":"L"}${xS(d.year)},${yS(d.fat)}`).join(" ");
+  svg.appendChild(svgEl("path", { d:lineD, fill:"none", stroke:"#e63946", "stroke-width":"2" }));
+
+  // Highlighted year band
+  if (activeYear) {
+    const fy = parseInt(activeYear);
+    const bw = IW / (allYears.length - 1);
+    const band = svgEl("rect", {
+      x: xS(fy) - bw/2, y: pad.top,
+      width: bw, height: IH,
+      fill: "rgba(230,57,70,0.12)",
+      rx: "2"
+    });
+    svg.insertBefore(band, svg.firstChild);
+  }
+
+  // Points + x-axis labels
+  YD.forEach(d => {
+    const cx = xS(d.year), cy = yS(d.fat);
+    const isHL = activeYear && String(d.year) === activeYear;
+
+    const dot = svgEl("circle", {
+      cx, cy, r: isHL ? "6" : "3.5",
+      fill: d.year===2026 ? "#e9c46a" : (isHL ? "#ff6b7a" : "#e63946"),
+      stroke: "#0a0c10", "stroke-width": "1.5",
+      class: "data-dot", cursor: "pointer",
+      "data-year": d.year, "data-val": d.fat
+    });
+    dot.addEventListener("mouseenter", e => {
+      showTT(e, `<div class="tt-name">${d.year}${d.year===2026?" (partial)":""}</div>
+        <div class="tt-row"><span>Est. Fatalities</span><span class="val danger">${d.fat.toLocaleString()}</span></div>
+        <div class="tt-row"><span>Total Incidents</span><span class="val">${d.inc.toLocaleString()}</span></div>`);
+    });
+    dot.addEventListener("mousemove", moveTT);
+    dot.addEventListener("mouseleave", hideTT);
+    dot.addEventListener("click", () => {
+      const pill = document.querySelector(`#year-pills [data-year="${d.year}"]`);
+      if (pill) setYearFilter(String(d.year), pill);
+    });
+    svg.appendChild(dot);
+
+    const xt = svgEl("text", {
+      x: cx, y: H-pad.bottom+14, "text-anchor":"middle",
+      fill: isHL ? "#e63946" : "#8892a0", "font-size":"9"
+    });
+    xt.textContent = d.year===2026 ? "2026*" : d.year;
+    svg.appendChild(xt);
+  });
+
+  const note = svgEl("text", { x:W-pad.right, y:H-4, "text-anchor":"end", fill:"#8892a0", "font-size":"8" });
+  note.textContent = "* 2026: partial year data (Jan–May)";
+  svg.appendChild(note);
+}
+
+// ──────────────────────────────────────────────
+// STACKED BAR
+// ──────────────────────────────────────────────
+
+function drawStackBar(activeYear = null) {
+  const svg = document.getElementById("stack-svg");
+  svg.innerHTML = "";
+  const W=380, H=220;
+  const pad = { top:30, right:20, bottom:34, left:42 };
+  const IW = W - pad.left - pad.right;
+  const IH = H - pad.top - pad.bottom;
+
+  const types  = ["terror","banditry","herder","kidnap","oil"];
+  const colors = ["#9b5de5","#e63946","#06d6a0","#f4a261","#e9c46a"];
+
+  const maxV = Math.max(...YD.map(d => d.banditry + d.terror + d.herder + d.kidnap + d.oil));
+  const bw = IW / YD.length - 2;
+
+  YD.forEach((d, i) => {
+    const x = pad.left + i * (bw+2);
+    const isHL = activeYear && String(d.year) === activeYear;
+    let yOff = pad.top + IH;
+
+    types.forEach((k, ki) => {
+      const val = d[k];
+      const bh  = (val/maxV) * IH;
+      const rect = svgEl("rect", {
+        x, y: yOff-bh, width: bw, height: bh,
+        fill: colors[ki], opacity: isHL ? "1" : (activeYear ? "0.3" : "0.8"),
+        rx: "1", cursor: "pointer"
+      });
+      rect.addEventListener("mouseenter", e => {
+        showTT(e, `<div class="tt-name">${d.year}</div>
+          <div class="tt-row"><span>${k}</span><span class="val">${val} incidents</span></div>`);
+      });
+      rect.addEventListener("mousemove", moveTT);
+      rect.addEventListener("mouseleave", hideTT);
+      svg.appendChild(rect);
+      yOff -= bh;
+    });
+
+    const xt = svgEl("text", { x: x+bw/2, y: H-pad.bottom+12, "text-anchor":"middle", fill: isHL?"#e63946":"#8892a0", "font-size":"8" });
+    xt.textContent = String(d.year).slice(2);
+    svg.appendChild(xt);
+  });
+
+  // Legend
+  types.forEach((t,i) => {
+    const lx = pad.left + i*62;
+    svg.appendChild(svgEl("rect", { x:lx, y:6, width:8, height:8, fill:colors[i] }));
+    const lt = svgEl("text", { x:lx+10, y:14, fill:"#8892a0", "font-size":"7.5" });
+    lt.textContent = t.toUpperCase().slice(0,5);
+    svg.appendChild(lt);
+  });
+}
+
+// ──────────────────────────────────────────────
+// HORIZONTAL BAR — TOP 10 STATES
+// ──────────────────────────────────────────────
+
+function drawHBar() {
+  const svg = document.getElementById("hbar-svg");
+  svg.innerHTML = "";
+  const W=380, H=220;
+  const pad = { top:10, right:30, bottom:10, left:95 };
+  const IW = W - pad.left - pad.right;
+  const IH = H - pad.top  - pad.bottom;
+
+  const top10 = Object.entries(SD).sort((a,b) => b[1][4]-a[1][4]).slice(0,10);
+  const maxV  = top10[0][1][4];
+  const bh    = IH / top10.length - 3;
+
+  top10.forEach(([name, info], i) => {
+    const [s,,, fat, inc] = info;
+    const y = pad.top + i*(bh+3);
+    const bw = (inc/maxV) * IW;
+
+    const rect = svgEl("rect", {
+      x: pad.left, y, width: bw, height: bh,
+      fill: riskColor(s), opacity:"0.75", rx:"1", cursor:"pointer"
+    });
+    rect.addEventListener("mouseenter", e => showTT(e, buildStateHTML(name)));
+    rect.addEventListener("mousemove",  moveTT);
+    rect.addEventListener("mouseleave", hideTT);
+    rect.addEventListener("click", () => isMobile() && openSheet(buildStateHTML(name)));
+    svg.appendChild(rect);
+
+    const lt = svgEl("text", { x:pad.left-4, y:y+bh/2+3, "text-anchor":"end", fill:"#e8ecf0", "font-size":"8" });
+    lt.textContent = name.toUpperCase().slice(0,11);
+    svg.appendChild(lt);
+
+    const vt = svgEl("text", { x:pad.left+bw+3, y:y+bh/2+3, fill:"#8892a0", "font-size":"7.5" });
+    vt.textContent = inc + "+";
+    svg.appendChild(vt);
+  });
+}
+
+// ──────────────────────────────────────────────
+// HEAT MAP
+// ──────────────────────────────────────────────
+
+function drawHeat(activeYear = null) {
+  const svg = document.getElementById("heat-svg");
+  svg.innerHTML = "";
+  const W=820, H=150;
+  const LABEL_W = 110;
+  const zones = Object.keys(ZONE_HEAT);
+  const years = ["'15","'16","'17","'18","'19","'20","'21","'22","'23","'24","'25","'26"];
+  const cw = (W - LABEL_W) / years.length;
+  const ch = (H - 26) / zones.length;
+
+  zones.forEach((zone, zi) => {
+    const y = 16 + zi*ch;
+    const zt = svgEl("text", { x:LABEL_W-4, y:y+ch/2+4, "text-anchor":"end", fill:"#8892a0", "font-size":"8.5" });
+    zt.textContent = zone;
+    svg.appendChild(zt);
+
+    ZONE_HEAT[zone].forEach((val, yi) => {
+      const x = LABEL_W + yi*cw;
+      const fullYear = 2015 + yi;
+      const isHL = activeYear && String(fullYear) === activeYear;
+      const intensity = val/100;
+      const r = Math.round(10 + intensity*210);
+      const g = Math.round(12 + (1-intensity)*90);
+
+      const cell = svgEl("rect", {
+        x:x+1, y:y+1, width:cw-2, height:ch-2,
+        fill: `rgb(${r},${g},16)`,
+        rx: "1", cursor:"pointer",
+        opacity: isHL ? "1" : (activeYear ? "0.4" : "1"),
+        stroke: isHL ? "#e63946" : "none",
+        "stroke-width": "1.5"
+      });
+      cell.addEventListener("mouseenter", e => {
+        showTT(e, `<div class="tt-name">${zone}</div>
+          <div class="tt-row"><span>Year</span><span class="val">${fullYear}</span></div>
+          <div class="tt-row"><span>Intensity</span><span class="val danger">${val}/100</span></div>`);
+      });
+      cell.addEventListener("mousemove", moveTT);
+      cell.addEventListener("mouseleave", hideTT);
+      cell.addEventListener("click", () => {
+        const pill = document.querySelector(`#year-pills [data-year="${fullYear}"]`);
+        if (pill) setYearFilter(String(fullYear), pill);
+      });
+      svg.appendChild(cell);
+
+      if (ch > 12) {
+        const vt = svgEl("text", {
+          x:x+cw/2, y:y+ch/2+4, "text-anchor":"middle",
+          fill: val>50?"rgba(255,255,255,0.7)":"rgba(255,255,255,0.25)", "font-size":"7.5", "pointer-events":"none"
+        });
+        vt.textContent = val;
+        svg.appendChild(vt);
+      }
+    });
+  });
+
+  // X-axis year labels
+  years.forEach((yr, yi) => {
+    const x = LABEL_W + yi*cw + cw/2;
+    const fullYear = 2015+yi;
+    const isHL = activeYear && String(fullYear) === activeYear;
+    const xt = svgEl("text", { x, y:H-6, "text-anchor":"middle", fill:isHL?"#e63946":"#8892a0", "font-size":"8.5" });
+    xt.textContent = yr;
+    svg.appendChild(xt);
+  });
+}
+
+// ──────────────────────────────────────────────
+// YEAR FILTER (TIMELINE)
+// ──────────────────────────────────────────────
+
+let currentYear = null;
+
+function setYearFilter(yr, el) {
+  currentYear = yr === "all" ? null : yr;
+  document.querySelectorAll("#year-pills .pill").forEach(p => p.classList.remove("active"));
+  el.classList.add("active");
+  drawLineChart(currentYear);
+  drawStackBar(currentYear);
+  drawHeat(currentYear);
+}
+
+// ──────────────────────────────────────────────
+// ATTACK CARD TOGGLE
+// ──────────────────────────────────────────────
+
+function toggleCard(card) {
+  const wasExpanded = card.classList.contains("expanded");
+  document.querySelectorAll(".attack-card.expanded").forEach(c => c.classList.remove("expanded"));
+  if (!wasExpanded) card.classList.add("expanded");
+}
+
+// ──────────────────────────────────────────────
+// TAB SWITCHING
+// ──────────────────────────────────────────────
+
+function showPanel(id, btn) {
+  document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+  document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+  document.getElementById("panel-" + id).classList.add("active");
+  btn.classList.add("active");
+
+  // Lazy-render charts on first view
+  if (id === "treemap")  drawTreemap();
+  if (id === "timeline") { drawLineChart(null); drawStackBar(null); drawHBar(); drawHeat(null); }
+
+  // Scroll tabs into view on mobile
+  btn.scrollIntoView({ behavior:"smooth", inline:"center", block:"nearest" });
+}
+
+// ──────────────────────────────────────────────
+// SHARE BUTTON
+// ──────────────────────────────────────────────
+
+function shareURL() {
+  const url = window.location.href;
+  if (navigator.share) {
+    navigator.share({ title:"Nigeria Insecurity Connector Map 2015–2026", url });
+  } else {
+    navigator.clipboard.writeText(url).then(() => {
+      const toast = document.getElementById("copy-toast");
+      toast.classList.add("show");
+      setTimeout(() => toast.classList.remove("show"), 2200);
+    });
+  }
+}
+
+// ──────────────────────────────────────────────
+// INIT
+// ──────────────────────────────────────────────
+
+// Draw map on load
+drawMap("all");
+
+// Redraw treemap & timeline on window resize
+let resizeTimeout;
+window.addEventListener("resize", () => {
+  clearTimeout(resizeTimeout);
+  resizeTimeout = setTimeout(() => {
+    const activePanel = document.querySelector(".panel.active");
+    if (activePanel) {
+      const id = activePanel.id.replace("panel-","");
+      if (id === "treemap")  drawTreemap();
+      if (id === "timeline") { drawLineChart(currentYear); drawStackBar(currentYear); drawHBar(); drawHeat(currentYear); }
+    }
+  }, 200);
+});
+
+// Close sheet when tapping backdrop
+document.getElementById("state-sheet").addEventListener("click", e => {
+  if (e.target === e.currentTarget) closeSheet();
+});
+</script>
+</body>
+</html>
